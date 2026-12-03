@@ -17,49 +17,37 @@ concurrency:
 
 jobs:
   build-docs:
-    permissions:
-      contents: write  #  for mike to push
-    name: Deploy Docs through mike
+    name: Documentation Build and Publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          persist-credentials: true
+          python-version: "3.11"
 
-      - name: Install uv and Python 🐍
-        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
-        with:
-          activate-environment: true
-          python-version: '3.13'
-          enable-cache: false
+      - name: Install documentation dependencies
+        run: python -m pip install -r docs/requirements-docs.txt
 
-      - name: Install dependencies
+      - name: Fetch existing documentation branch
+        run: git fetch origin gh-pages --depth=1
+
+      - name: Configure Git identity
         run: |
-          uv pip install -r docs/requirements-docs.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Fetch gh-pages branch
-        run: |
-          git fetch origin gh-pages --depth=1
+      - name: Deploy latest documentation
+        if: github.event_name == 'push'
+        run: mike deploy --push --update-aliases "${{ github.ref_name }}" latest
 
-      - name: Configure Git user
-        run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
+      - name: Deploy stable documentation
+        if: github.event_name == 'release'
+        run: mike deploy --push --update-aliases "${{ github.ref_name }}" stable
 
-      - name: Build and push Mike
-        if: ${{ github.event_name == 'push' }}
-        run: |
-          mike deploy ${REF_NAME} latest --push --update-aliases
-        env:
-          REF_NAME: ${{ github.ref_name }}
-
-      - name: Build and push Mike - Release
-        if: ${{ github.event_name == 'release' }}
-        run: |
-          mike deploy ${REF_NAME} stable --push --update-aliases
-        env:
-          REF_NAME: ${{ github.ref_name }}
-
-      - name: Show mike versions
-        run: |
-          mike list
+      - name: List documentation versions
+        run: mike list
